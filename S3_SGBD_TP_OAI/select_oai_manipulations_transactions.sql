@@ -6,8 +6,7 @@ INSERT INTO emp (empno, ename, sal, job, comm, hiredate, mgr, deptno) VALUES (71
 
 INSERT INTO emp VALUES (7164, 'TITI', 4654, 'CLERK', NULL, NOW(), 7902, 10);
 INSERT INTO emp VALUES (5646, 'TOTO', 1200, 'ANALYST', NULL, NOW(), 7902, 10);
-UPDATE EMP
-SET SAL = SAL * 2 ;
+UPDATE EMP SET SAL = SAL * 2 ;
 
 
 COMMIT;
@@ -36,11 +35,15 @@ TRUNCATE TABLE emp;
 ROLLBACK;
 -- Bonus : vous aurez besoin de sous-requêtes pour résoudre ces problèmes.
 -- Q5 - Affecter l’employé dont le nom est BLAKE au département dont le nom RESEARCH
-
+BEGIN;
+UPDATE emp SET deptno = (SELECT deptno FROM dept WHERE dname = 'RESEARCH') WHERE ename = 'BLAKE';
+ROLLBACK;
+COMMIT;
 -- Q6 - Augmenter de 100€ les salariés qui gagnent le minimum
 SELECT emp.empno, min(sal) FROM emp GROUP BY empno HAVING min(sal) < 1200;
 BEGIN;
-UPDATE emp SET sal = sal + 100 WHERE (empno, sal) IN (SELECT emp.empno, min(sal) FROM emp GROUP BY empno HAVING min(sal) < 1200) RETURNING sal;
+UPDATE emp SET sal = sal + 100 
+WHERE (empno, sal) IN (SELECT emp.empno, min(sal) FROM emp GROUP BY empno HAVING min(sal) < 1200) RETURNING sal;
 
 ROLLBACK;
 COMMIT;
@@ -53,7 +56,12 @@ ROLLBACK;
 COMMIT;
 
 -- Q8 – Augmenter de 100€ les employés qui travaillent à DALLAS
+SELECT * FROM emp JOIN dept ON emp.deptno = dept.deptno WHERE loc = 'DALLAS';
 
+BEGIN;
+UPDATE emp SET sal = sal + 100 WHERE emp.empno IN (SELECT emp.empno FROM emp JOIN dept ON emp.deptno = dept.deptno WHERE loc = 'DALLAS');
+ROLLBACK;
+COMMIT;
 -- Q9 - Réaliser les changements ci-après dans une même transaction. Prévoir la possibilité d'annuler ces changements :
 --  	Insérer un nouveau département (le numéro 50)
 --  	Affecter tous les employés du département 20 au département 50
