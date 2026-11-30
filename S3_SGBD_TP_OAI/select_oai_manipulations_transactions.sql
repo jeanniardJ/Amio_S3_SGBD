@@ -36,7 +36,10 @@ TRUNCATE TABLE emp;
 ROLLBACK;
 -- Bonus : vous aurez besoin de sous-requêtes pour résoudre ces problèmes.
 -- Q5 - Affecter l’employé dont le nom est BLAKE au département dont le nom RESEARCH
+
 -- Q6 - Augmenter de 100€ les salariés qui gagnent le minimum
+BEGIN;
+UPDATE FROM 
 -- Q7 – Supprimer les départements qui n’ont pas de salariés
 -- Q8 – Augmenter de 100€ les employés qui travaillent à DALLAS
 -- Q9 - Réaliser les changements ci-après dans une même transaction. Prévoir la possibilité d'annuler ces changements :
