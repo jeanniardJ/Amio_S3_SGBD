@@ -1,4 +1,4 @@
--- Active: 1794902618134@@127.0.0.1@5432@OAI
+-- Active: 1794902618134@@127.0.0.1@5432@OAI@public
 -- Parmi les requêtes proposées ci-dessous, certaines testent les contraintes d’intégrité mises en place dans la base de données et devraient  retourner une erreur à l’exécution. Si tel est le cas, vous relèverez le message et expliquerez la cause de l’erreur.
 -- Q1 - Insérer un nouvel employé dans le département 10
 start TRANSACTION;
@@ -38,10 +38,22 @@ ROLLBACK;
 -- Q5 - Affecter l’employé dont le nom est BLAKE au département dont le nom RESEARCH
 
 -- Q6 - Augmenter de 100€ les salariés qui gagnent le minimum
+SELECT emp.empno, min(sal) FROM emp GROUP BY empno HAVING min(sal) < 1200;
 BEGIN;
-UPDATE FROM 
+UPDATE emp SET sal = sal + 100 WHERE (empno, sal) IN (SELECT emp.empno, min(sal) FROM emp GROUP BY empno HAVING min(sal) < 1200) RETURNING sal;
+
+ROLLBACK;
+COMMIT;
+
 -- Q7 – Supprimer les départements qui n’ont pas de salariés
+SELECT dept.deptno FROM emp RIGHT JOIN dept ON emp.deptno = dept.deptno GROUP BY dept.deptno HAVING count(emp) = 0;
+BEGIN;
+DELETE FROM dept WHERE deptno IN (SELECT dept.deptno FROM emp RIGHT JOIN dept ON emp.deptno = dept.deptno GROUP BY dept.deptno HAVING count(emp) = 0);
+ROLLBACK;
+COMMIT;
+
 -- Q8 – Augmenter de 100€ les employés qui travaillent à DALLAS
+
 -- Q9 - Réaliser les changements ci-après dans une même transaction. Prévoir la possibilité d'annuler ces changements :
 --  	Insérer un nouveau département (le numéro 50)
 --  	Affecter tous les employés du département 20 au département 50
