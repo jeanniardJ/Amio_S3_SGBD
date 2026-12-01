@@ -51,7 +51,7 @@ COMMIT;
 -- Q7 – Supprimer les départements qui n’ont pas de salariés
 SELECT dept.deptno FROM emp RIGHT JOIN dept ON emp.deptno = dept.deptno GROUP BY dept.deptno HAVING count(emp) = 0;
 BEGIN;
-DELETE FROM dept WHERE deptno IN (SELECT dept.deptno FROM emp RIGHT JOIN dept ON emp.deptno = dept.deptno GROUP BY dept.deptno HAVING count(emp) = 0);
+    DELETE FROM dept WHERE deptno IN (SELECT dept.deptno FROM emp RIGHT JOIN dept ON emp.deptno = dept.deptno GROUP BY dept.deptno HAVING count(emp) = 0);
 ROLLBACK;
 COMMIT;
 
@@ -59,7 +59,7 @@ COMMIT;
 SELECT * FROM emp JOIN dept ON emp.deptno = dept.deptno WHERE loc = 'DALLAS';
 
 BEGIN;
-UPDATE emp SET sal = sal + 100 WHERE emp.empno IN (SELECT emp.empno FROM emp JOIN dept ON emp.deptno = dept.deptno WHERE loc = 'DALLAS');
+    UPDATE emp SET sal = sal + 100 WHERE emp.empno IN (SELECT emp.empno FROM emp JOIN dept ON emp.deptno = dept.deptno WHERE loc = 'DALLAS');
 ROLLBACK;
 COMMIT;
 -- Q9 - Réaliser les changements ci-après dans une même transaction. Prévoir la possibilité d'annuler ces changements :
@@ -70,3 +70,21 @@ COMMIT;
 --  	Annuler la suppression du département 20
 --  	Valider les changements en suspens pour les rendre permanents
 --  	Vérifier en visualisant le contenu des tables.
+BEGIN;
+    INSERT INTO dept (deptno, dname, loc) VALUES (50, 'NEWDEPT', 'NEWLOC');
+    UPDATE emp SET deptno = 50 WHERE deptno = 20;
+
+    SELECT * FROM emp;
+    SELECT * FROM dept;
+
+    -- Création d'un point de sauvegarde avant la suppression du département 20
+    SAVEPOINT before_delete;
+
+    DELETE FROM dept WHERE deptno = 20;
+
+    -- Annulation de la suppression du département 20
+    ROLLBACK TO SAVEPOINT before_delete;
+
+    SELECT * FROM emp;
+    SELECT * FROM dept;
+COMMIT;
