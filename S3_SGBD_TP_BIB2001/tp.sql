@@ -53,20 +53,23 @@ SELECT * FROM abonne WHERE mail = 'abonne132954@mail.fr';
 
 INSERT INTO reservation VALUES (2001, 9780000000012, )
 
--- rendre la réservation active quand l'ouvrage est restitué par l'abonné qui l'avait emprunté.
-
+-- rendre la réservation active quand l'ouvrage est restitué par l'abonné qui l'avait emprunté. ?
 
 -- Annuler une réservation
 
-
+BEGIN;
+DELETE FROM reservation WHERE reserveur = 12 AND isbn_reservation = '9780000000012' AND date_demande_reservation = '2024-11-12';
+SELECT * FROM reservation WHERE reserveur = 12 AND isbn_reservation = '9780000000012' AND date_demande_reservation = '2024-11-12';
+ROLLBACK;
 
 --=====================================
 -- ENREGISTRER EMPRUNT et RESTITUION
 --=====================================
 
 -- Enregistrer l'emprunt d'un ouvrage par un abonné
-
-
+BEGIN;
+INSERT INTO emprunt (isbn_emprunt, emprunteur, date_retour_max) VALUES ('9780000000101', 101, NOW() + INTERVAL '15 days');
+ROLLBACK;
 -- Enregistrer la restitution de cet ouvrage par l'abonné
 
 
