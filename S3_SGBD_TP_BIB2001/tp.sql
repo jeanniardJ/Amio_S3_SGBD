@@ -378,5 +378,6 @@ WHERE (date_retour_effective IS NULL AND date_retour_max < NOW()) OR date_retour
 
 -- lister les ouvrages empruntés qui devront être restitués d'ici trois jours
 
-SELECT * FROM emprunt
+EXPLAIN SELECT * FROM emprunt
 WHERE date_retour_effective IS NULL AND date_retour_max - NOW()::DATE < 3;
+
