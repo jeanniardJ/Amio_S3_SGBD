@@ -1,0 +1,33 @@
+{
+  "name": "PostgreSQL Exercises",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "PostGresql",
+  "workspaceFolder": "/workspaces",
+  "features": {
+    "ghcr.io/nlstn/devcontainer-features/psql:1": {},
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "lts"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-azuretools.vscode-docker",
+        "MS-CEINTL.vscode-language-pack-fr",
+        "davidlday.languagetool-linter",
+        "m365-copilot-vscode.m365-copilot-vscode",
+        "ms-ossdata.vscode-pgsql",
+        "esbenp.prettier-vscode",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      }
+    }
+  },
+  "containerEnv": {
+    "PGHOST": "localhost",
+    "PGPORT": "5432"
+  }
+}

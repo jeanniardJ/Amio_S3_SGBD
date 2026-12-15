@@ -1,0 +1,12 @@
+services:
+  PostGresql:
+    image: mcr.microsoft.com/devcontainers/base:trixie
+    container_name: dev-pg-exo
+    command: sleep infinity
+    # Partage le réseau de S3_PostGresql : localhost:5432 = le serveur Postgres
+    network_mode: "container:S3_PostGresql"
+    volumes:
+      - ..:/workspaces:cached
+    environment:
+      - PGHOST=localhost
+      - PGPORT=5432

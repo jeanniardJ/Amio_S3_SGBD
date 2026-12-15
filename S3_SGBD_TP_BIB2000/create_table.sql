@@ -79,3 +79,7 @@ CREATE TABLE contribution(
    FOREIGN KEY(isbn) REFERENCES ouvrage(isbn),
    FOREIGN KEY(idAuteur) REFERENCES auteur(idAuteur)
 );
+
+CREATE TABLE message(
+   
+);
