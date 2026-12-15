@@ -1,65 +1,89 @@
 -- Procédures, fonctions et triggers de réservation, d'emprunt et de notification.
-
--- Stocke les messages à envoyer. envoye reste false tant qu'aucun système
+ -- Stocke les messages à envoyer. envoye reste false tant qu'aucun système
 -- externe n'a effectivement envoyé le message.
-CREATE TABLE IF NOT EXISTS message (
-    id_message integer GENERATED ALWAYS AS IDENTITY,
-    date_envoi timestamp NOT NULL DEFAULT now(),
-    message text NOT NULL,
-    adresse_mail_destinataire character varying(100) NOT NULL,
-    envoye boolean NOT NULL DEFAULT false
-);
 
-ALTER TABLE message
-    ADD COLUMN IF NOT EXISTS envoye boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS message (id_message integer GENERATED ALWAYS AS IDENTITY,
+                                                                 date_envoi timestamp NOT NULL DEFAULT now(),
+                                                                                                       message text NOT NULL,
+                                                                                                                    adresse_mail_destinataire character varying(100) NOT NULL,
+                                                                                                                                                                     envoye boolean NOT NULL DEFAULT false);
+
+
+ALTER TABLE message ADD COLUMN IF NOT EXISTS envoye boolean NOT NULL DEFAULT false;
+
+-- Procédure pour créer un message
+-- Paramètres : adresse_destinataire, contenu
+
+DROP FUNCTION IF EXISTS creer_message(CHARACTER VARYING, TEXT);
+
+
+CREATE OR REPLACE FUNCTION creer_message(IN adresse_mail_destinataire CHARACTER VARYING, message TEXT) returns VOID AS '
+    INSERT INTO message (adresse_mail_destinataire, message)
+    VALUES (adresse_mail_destinataire, message)
+' LANGUAGE SQL;
+
+-- Select creer_message('toto@tutu.com', 'Bonjour toi');
+ -- Procédure pour verifier l'activité d'un abonné
+
+DROP FUNCTION IF EXISTS est_abonne_actif(INT);
+
+
+CREATE OR REPLACE FUNCTION est_abonne_actif(numero_abonne INT) RETURNS BOOL AS '
+    SELECT CASE
+        WHEN (SELECT actif FROM abonne WHERE numero = numero_abonne) = TRUE THEN TRUE ELSE FALSE
+    END
+ ' LANGUAGE SQL;
+
+-- SELECT est_abonne_actif(9999999);
+-- Autorise le bibliothécaire à utilise la fonction
+GRANT EXECUTE ON FUNCTION est_abonne_actif(INT) TO public;
 
 -- Une réservation possède l'un des cinq états suivants :
 -- EN_ATTENTE, ACTIVE, EXPIREE, HONOREE ou ANNULEE.
-ALTER TABLE reservation
-    ADD COLUMN IF NOT EXISTS statut_reservation character varying(10);
+
+ALTER TABLE reservation ADD COLUMN IF NOT EXISTS statut_reservation character varying(10);
+
 
 ALTER TABLE reservation
-    DROP CONSTRAINT IF EXISTS reservation_statut_check;
+DROP CONSTRAINT IF EXISTS reservation_statut_check;
 
-ALTER TABLE reservation
-    ADD CONSTRAINT reservation_statut_check
-    CHECK (statut_reservation IN (
-        'EN_ATTENTE',
-        'ACTIVE',
-        'EXPIREE',
-        'HONOREE',
-        'ANNULEE'
-    ));
+
+ALTER TABLE reservation ADD CONSTRAINT reservation_statut_check CHECK (statut_reservation IN ('EN_ATTENTE',
+                                                                                              'ACTIVE',
+                                                                                              'EXPIREE',
+                                                                                              'HONOREE',
+                                                                                              'ANNULEE'));
+
 
 UPDATE reservation
 SET statut_reservation = CASE
-    WHEN date_retrait_effectif IS NOT NULL THEN 'HONOREE'
-    WHEN date_retrait_max IS NOT NULL
-         AND date_retrait_max < CURRENT_DATE THEN 'EXPIREE'
-    WHEN date_retrait_max IS NOT NULL THEN 'ACTIVE'
-    ELSE 'EN_ATTENTE'
-END
+                             WHEN date_retrait_effectif IS NOT NULL THEN 'HONOREE'
+                             WHEN date_retrait_max IS NOT NULL
+                                  AND date_retrait_max < CURRENT_DATE THEN 'EXPIREE'
+                             WHEN date_retrait_max IS NOT NULL THEN 'ACTIVE'
+                             ELSE 'EN_ATTENTE'
+                         END
 WHERE statut_reservation IS NULL;
 
-ALTER TABLE reservation
-    ALTER COLUMN statut_reservation SET DEFAULT 'EN_ATTENTE';
 
 ALTER TABLE reservation
-    ALTER COLUMN statut_reservation SET NOT NULL;
+ALTER COLUMN statut_reservation
+SET DEFAULT 'EN_ATTENTE';
 
-CREATE INDEX IF NOT EXISTS idx_reservation_ouvrage_statut
-    ON reservation (isbn_reservation, statut_reservation, date_demande_reservation);
 
-CREATE INDEX IF NOT EXISTS idx_emprunt_retard
-    ON emprunt (date_retour_effective, date_retour_max);
+ALTER TABLE reservation
+ALTER COLUMN statut_reservation
+SET NOT NULL;
 
+
+CREATE INDEX IF NOT EXISTS idx_reservation_ouvrage_statut ON reservation (isbn_reservation, statut_reservation, date_demande_reservation);
+
+
+CREATE INDEX IF NOT EXISTS idx_emprunt_retard ON emprunt (date_retour_effective, date_retour_max);
 
 -- Retourne true si l'ouvrage existe, est en stock et n'a aucun emprunt non rendu.
-CREATE OR REPLACE FUNCTION ps_ouvrage_est_disponible(p_isbn character)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_ouvrage_est_disponible(p_isbn character) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT COALESCE(
         (SELECT present_stock
          FROM ouvrage
@@ -74,13 +98,9 @@ AS $$
     );
 $$;
 
-
 -- Retourne true s'il existe une réservation ACTIVE pour l'ouvrage.
-CREATE OR REPLACE FUNCTION ps_ouvrage_est_reserve(p_isbn character)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_ouvrage_est_reserve(p_isbn character) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
         SELECT 1
         FROM reservation
@@ -89,15 +109,12 @@ AS $$
     );
 $$;
 
-
 -- Expire les réservations ACTIVE dont la date de retrait est antérieure à aujourd'hui,
 -- puis tente d'activer la réservation EN_ATTENTE suivante pour chaque ouvrage touché.
 -- Retourne le nombre de réservations expirées. Appelée par l'enregistrement d'une
 -- réservation ou d'un emprunt; aucun déclenchement planifié n'est défini ici.
-CREATE OR REPLACE FUNCTION ps_traiter_reservations_expirees()
-RETURNS integer
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_traiter_reservations_expirees() RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
     v_nb integer := 0;
 BEGIN
@@ -120,14 +137,11 @@ BEGIN
 END;
 $$;
 
-
 -- Active la réservation EN_ATTENTE la plus ancienne si aucune réservation ACTIVE
 -- n'existe pour cet ouvrage. Le délai de retrait est fixé à 15 jours et un message
 -- non envoyé (envoye = false) est créé pour le réservataire.
-CREATE OR REPLACE FUNCTION ps_activer_reservation_ouvrage(p_isbn character)
-RETURNS integer
-LANGUAGE plpgsql
-AS $$
+ 
+CREATE OR REPLACE FUNCTION ps_activer_reservation_ouvrage(p_isbn character) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
     v_reservation reservation%ROWTYPE;
     v_adresse character varying(100);
@@ -177,18 +191,12 @@ BEGIN
 END;
 $$;
 
-
 -- Enregistre une réservation pour un abonné actif. Refuse les doublons actifs/en
 -- attente et toute réservation au-delà de trois réservations actives/en attente.
 -- La réservation est ACTIVE (retrait sous 15 jours) si l'ouvrage est en stock,
 -- non emprunté et sans réservation ACTIVE; elle est sinon EN_ATTENTE.
-CREATE OR REPLACE FUNCTION ps_enregistrer_reservation(
-    p_numero_abonne integer,
-    p_isbn character
-)
-RETURNS reservation
-LANGUAGE plpgsql
-AS $$
+ 
+CREATE OR REPLACE FUNCTION ps_enregistrer_reservation(p_numero_abonne integer, p_isbn character) RETURNS reservation LANGUAGE plpgsql AS $$
 DECLARE
     v_reservation reservation%ROWTYPE;
     v_nombre integer;
@@ -267,18 +275,11 @@ BEGIN
 END;
 $$;
 
-
 -- Annule uniquement la réservation EN_ATTENTE identifiée par l'abonné, l'ISBN
 -- et la date de demande. Signale une erreur si aucune réservation correspondante
 -- n'est dans cet état.
-CREATE OR REPLACE FUNCTION ps_annuler_reservation(
-    p_numero_abonne integer,
-    p_isbn character,
-    p_date_demande date
-)
-RETURNS boolean
-LANGUAGE plpgsql
-AS $$
+ 
+CREATE OR REPLACE FUNCTION ps_annuler_reservation(p_numero_abonne integer, p_isbn character, p_date_demande date) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE reservation
     SET statut_reservation = 'ANNULEE'
@@ -295,12 +296,9 @@ BEGIN
 END;
 $$;
 
-
 -- Désactive un abonné existant; retourne true, ou signale une erreur s'il n'existe pas.
-CREATE OR REPLACE FUNCTION ps_desactiver_abonne(p_numero_abonne integer)
-RETURNS boolean
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_desactiver_abonne(p_numero_abonne integer) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE abonne
     SET actif = false
@@ -315,10 +313,8 @@ END;
 $$;
 
 -- Réactive un abonné existant; retourne true, ou signale une erreur s'il n'existe pas.
-CREATE OR REPLACE FUNCTION ps_reactiver_abonne(p_numero_abonne integer)
-RETURNS boolean
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_reactiver_abonne(p_numero_abonne integer) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE abonne
     SET actif = true
@@ -332,17 +328,55 @@ BEGIN
 END;
 $$;
 
+-- Fonction pour activer ou désactiver un abonné existant; retourne true, ou signale une erreur s'il n'existe pas.
+-- Action = 'A' pour activer et 'D' pour désactiver
+
+CREATE OR REPLACE FUNCTION switch_actif_abonne(p_numero_abonne integer, action_etat CHARACTER) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+
+    IF action_etat NOT IN ('A', 'D') THEN
+        RETURN FALSE;
+    END IF;
+
+    IF action_etat = 'A' THEN
+        UPDATE abonne
+        SET actif = true
+        WHERE numero = p_numero_abonne;
+    END IF;
+
+    IF action_etat = 'D' THEN
+        UPDATE abonne
+        SET actif = FALSE
+        WHERE numero = p_numero_abonne;
+    END IF;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Abonne % inexistant', p_numero_abonne;
+    END IF;
+
+    RETURN true;
+END;
+$$;
+
+
+SELECT switch_actif_abonne(456, 'D');
+
+
+SELECT switch_actif_abonne(456, 'A');
+
+
+SELECT switch_actif_abonne(456, 'C');
+
+
+SELECT *
+FROM abonne
+WHERE numero = 456;
 
 -- Enregistre un emprunt uniquement pour un abonné actif et un ouvrage disponible.
 -- Si une réservation ACTIVE existe, seul son réservataire peut emprunter l'ouvrage.
 -- Le délai de retour est fixé à 15 jours.
-CREATE OR REPLACE FUNCTION ps_enregistrer_emprunt(
-    p_numero_abonne integer,
-    p_isbn character
-)
-RETURNS emprunt
-LANGUAGE plpgsql
-AS $$
+ 
+CREATE OR REPLACE FUNCTION ps_enregistrer_emprunt(p_numero_abonne integer, p_isbn character) RETURNS emprunt LANGUAGE plpgsql AS $$
 DECLARE
     v_emprunt emprunt%ROWTYPE;
 BEGIN
@@ -391,19 +425,11 @@ BEGIN
 END;
 $$;
 
-
 -- Enregistre la restitution d'un emprunt actif à la date du jour et son état.
 -- Le trigger de restitution active la prochaine réservation en attente; la fonction
 -- appelle également ps_activer_reservation_ouvrage après la mise à jour.
-CREATE OR REPLACE FUNCTION ps_enregistrer_restitution(
-    p_date_emprunt date,
-    p_numero_abonne integer,
-    p_isbn character,
-    p_etat_restitution etat_ouvrage
-)
-RETURNS emprunt
-LANGUAGE plpgsql
-AS $$
+ 
+CREATE OR REPLACE FUNCTION ps_enregistrer_restitution(p_date_emprunt date, p_numero_abonne integer, p_isbn character, p_etat_restitution etat_ouvrage) RETURNS emprunt LANGUAGE plpgsql AS $$
 DECLARE
     v_emprunt emprunt%ROWTYPE;
 BEGIN
@@ -426,14 +452,11 @@ BEGIN
 END;
 $$;
 
-
 -- Crée un message non envoyé (envoye = false) pour chaque emprunt non rendu dont
 -- la date de retour maximale est inférieure ou égale à p_date_limite. Retourne
 -- le nombre de messages créés; aucun envoi d'e-mail n'est effectué ici.
-CREATE OR REPLACE FUNCTION ps_relancer_retardataire(p_date_limite date)
-RETURNS integer
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_relancer_retardataire(p_date_limite date) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
     v_nb integer := 0;
 BEGIN
@@ -455,26 +478,13 @@ BEGIN
 END;
 $$;
 
-
 -- Recherche avec filtres optionnels : titre et auteur en correspondance partielle
 -- insensible à la casse, année de publication et genre en correspondance exacte.
-CREATE OR REPLACE FUNCTION ps_rechercher_ouvrage(
-    p_titre_contient character varying DEFAULT NULL,
-    p_nom_auteur_contient character varying DEFAULT NULL,
-    p_annee_parution integer DEFAULT NULL,
-    p_genre_exact character varying DEFAULT NULL
-)
-RETURNS TABLE (
-    isbn character,
-    titre character varying,
-    date_publication date,
-    code_genre character,
-    etat etat_ouvrage,
-    present_stock boolean
-)
-LANGUAGE sql
-STABLE
-AS $$
+
+CREATE OR REPLACE FUNCTION ps_rechercher_ouvrage(p_titre_contient character varying DEFAULT NULL, p_nom_auteur_contient character varying DEFAULT NULL, p_annee_parution integer DEFAULT NULL, p_genre_exact character varying DEFAULT NULL) RETURNS TABLE (isbn character,
+                                                                                                                                                                                                                                                                 titre character varying, date_publication date, code_genre character,
+                                                                                                                                                                                                                                                                                                                            etat etat_ouvrage,
+                                                                                                                                                                                                                                                                                                                            present_stock boolean) LANGUAGE sql STABLE AS $$
     SELECT DISTINCT
         o.isbn,
         o.titre,
@@ -496,13 +506,10 @@ AS $$
            OR g.genre = p_genre_exact);
 $$;
 
-
 -- Après insertion d'un emprunt, passe à HONOREE la réservation ACTIVE du même
 -- ouvrage si l'emprunteur en est le réservataire.
-CREATE OR REPLACE FUNCTION trg_emprunt_reservation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION trg_emprunt_reservation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE reservation
     SET statut_reservation = 'HONOREE',
@@ -515,19 +522,18 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS emprunt_reservation_trg ON emprunt;
-CREATE TRIGGER emprunt_reservation_trg
-AFTER INSERT ON emprunt
-FOR EACH ROW
-EXECUTE FUNCTION trg_emprunt_reservation();
 
+DROP TRIGGER IF EXISTS emprunt_reservation_trg ON emprunt;
+
+
+CREATE TRIGGER emprunt_reservation_trg AFTER
+INSERT ON emprunt
+FOR EACH ROW EXECUTE FUNCTION trg_emprunt_reservation();
 
 -- À la restitution d'un emprunt, tente d'activer la réservation EN_ATTENTE la plus
 -- ancienne de l'ouvrage si aucune réservation ACTIVE n'existe.
-CREATE OR REPLACE FUNCTION trg_restitution_reservation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
+
+CREATE OR REPLACE FUNCTION trg_restitution_reservation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.date_retour_effective IS NULL
        AND NEW.date_retour_effective IS NOT NULL
@@ -539,8 +545,10 @@ BEGIN
 END;
 $$;
 
+
 DROP TRIGGER IF EXISTS restitution_reservation_trg ON emprunt;
-CREATE TRIGGER restitution_reservation_trg
-AFTER UPDATE OF date_retour_effective ON emprunt
-FOR EACH ROW
-EXECUTE FUNCTION trg_restitution_reservation();
+
+
+CREATE TRIGGER restitution_reservation_trg AFTER
+UPDATE OF date_retour_effective ON emprunt
+FOR EACH ROW EXECUTE FUNCTION trg_restitution_reservation();
