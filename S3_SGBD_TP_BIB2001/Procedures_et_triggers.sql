@@ -372,6 +372,14 @@ SELECT *
 FROM abonne
 WHERE numero = 456;
 
+-- ouvrage_est_emprunte(isbn) : bool
+-- S'il existe un emprunt sans date de restitution renseigné, c'est que l'ouvrage est emprunté
+ 
+CREATE OR REPLACE FUNCTION ouvrage_est_emprunte(isbn CHAR) RETURNS BOOLS LANGUAGE SQL AS '
+    SELECT EXISTS (SELECT 1 FROM emprunt WHERE isbn_emprunt = isbn AND date_retour_effective IS NULL);
+';
+
+-- SELECT ouvrage_est_emprunte('');
 -- Enregistre un emprunt uniquement pour un abonné actif et un ouvrage disponible.
 -- Si une réservation ACTIVE existe, seul son réservataire peut emprunter l'ouvrage.
 -- Le délai de retour est fixé à 15 jours.
@@ -382,12 +390,7 @@ DECLARE
 BEGIN
     PERFORM ps_traiter_reservations_expirees();
 
-    IF NOT EXISTS (
-        SELECT 1
-        FROM abonne
-        WHERE numero = p_numero_abonne
-          AND actif = true
-    ) THEN
+    IF NOT est_abonne_actif(p_numero_abonne) THEN
         RAISE EXCEPTION 'Abonne % inexistant ou inactive', p_numero_abonne;
     END IF;
 
@@ -424,6 +427,9 @@ BEGIN
     RETURN v_emprunt;
 END;
 $$;
+
+
+SELECT ps_enregistrer_emprunt(200, '9782253006638');
 
 -- Enregistre la restitution d'un emprunt actif à la date du jour et son état.
 -- Le trigger de restitution active la prochaine réservation en attente; la fonction
